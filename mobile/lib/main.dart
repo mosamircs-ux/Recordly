@@ -265,7 +265,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               value: microphone, onChanged: active || pending || busy ? null : (v) => setState(() => microphone = v)),
             FilledButton.icon(onPressed: busy || pending || captureState == 'unsupported' ? null : changeCapture,
               icon: Icon(active ? Icons.stop_circle : Icons.fiber_manual_record),
-              label: Text(active ? 'Stop recording' : pending ? 'Working…' : 'Start recording')),
+              label: Text(active ? 'Stop recording' : pending ? 'Working…'
+                : Platform.isAndroid ? 'Record entire screen' : 'Start recording')),
+            if (Platform.isAndroid && !active && !pending)
+              const Text('Android will ask for permission. Protected content may appear black.'),
             Text('Status: $captureState'),
           ]))),
         const SizedBox(height: 14),

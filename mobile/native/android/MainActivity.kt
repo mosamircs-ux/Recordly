@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.util.DisplayMetrics
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -64,7 +67,14 @@ class MainActivity : FlutterActivity() {
 
     private fun launchConsent() {
         try {
-            startActivityForResult(projectionManager.createScreenCaptureIntent(), 43)
+            // The Android UI explicitly requests the whole screen. Keep the system
+            // consent dialog and request a fresh session every time.
+            val consent = if (Build.VERSION.SDK_INT >= 34) {
+                projectionManager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            } else {
+                projectionManager.createScreenCaptureIntent()
+            }
+            startActivityForResult(consent, 43)
         } catch (error: Exception) {
             pending?.error("capture_error", error.message, null)
             pending = null
@@ -79,6 +89,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun fullDisplaySize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val bounds = windowManager.maximumWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val metrics = DisplayMetrics()
+            windowManager.defaultDisplay.getRealMetrics(metrics)
+            metrics.widthPixels to metrics.heightPixels
+        }
+    }
+
     override fun onActivityResult(request: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(request, resultCode, data)
         if (request != 43) return
@@ -89,10 +111,12 @@ class MainActivity : FlutterActivity() {
             return
         }
         try {
+            val (width, height) = fullDisplaySize()
             CaptureService.begin()
             startForegroundService(Intent(this, CaptureService::class.java)
                 .putExtra("code", resultCode).putExtra("permission", data)
-                .putExtra("mic", requestedMic))
+                .putExtra("mic", requestedMic)
+                .putExtra("screenWidth", width).putExtra("screenHeight", height))
             response?.success(null)
         } catch (error: Exception) {
             CaptureService.fail(error.message ?: "Unable to start capture")

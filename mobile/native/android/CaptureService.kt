@@ -5,6 +5,8 @@ import android.content.*
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -61,9 +63,11 @@ class CaptureService : Service() {
                 override fun onStop() { finishCapture() }
             }, Handler(Looper.getMainLooper()))
             val metrics = resources.displayMetrics
-            val scale = minOf(1.0, 1920.0 / maxOf(metrics.widthPixels, metrics.heightPixels))
-            val width = ((metrics.widthPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
-            val height = ((metrics.heightPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
+            val screenWidth = intent.getIntExtra("screenWidth", metrics.widthPixels)
+            val screenHeight = intent.getIntExtra("screenHeight", metrics.heightPixels)
+            val scale = minOf(1.0, 1920.0 / maxOf(screenWidth, screenHeight))
+            val width = ((screenWidth * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
+            val height = ((screenHeight * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
             val path = File(filesDir, "capture-${System.currentTimeMillis()}.mp4")
             file = path
             @Suppress("DEPRECATION")
@@ -84,6 +88,7 @@ class CaptureService : Service() {
             r.prepare()
             display = mediaProjection.createVirtualDisplay("BuildFlow Capture", width, height, metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null)
+            checkNotNull(display) { "Android could not start the capture display" }
             r.start()
             started = true
             state = "recording"
@@ -105,7 +110,7 @@ class CaptureService : Service() {
             recorder?.stop()
             started = false
             val saved = file ?: error("Missing output")
-            check(saved.length() > 0) { "Empty recording" }
+            check(saved.length() > 0 && hasVideoSamples(saved)) { "No video frames were saved" }
             output = saved.absolutePath
             state = "completed"
         } catch (exception: Exception) {
@@ -115,6 +120,20 @@ class CaptureService : Service() {
             release()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        }
+    }
+
+    private fun hasVideoSamples(saved: File): Boolean {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(saved.absolutePath)
+            val videoTrack = (0 until extractor.trackCount).firstOrNull { track ->
+                extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+            } ?: return false
+            extractor.selectTrack(videoTrack)
+            return extractor.sampleTime >= 0
+        } finally {
+            extractor.release()
         }
     }
 
