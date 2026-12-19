@@ -1,15 +1,18 @@
 name: recordly_mobile
-description: Recordly mobile native platform capture and editing foundation
+description: Mobile recording and video editing port
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
-  sdk: '>=3.5.0 <4.0.0'
+  sdk: '>=3.7.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
   file_picker: ^8.1.7
+  video_player: ^2.9.5
+  path_provider: ^2.1.5
+  share_plus: ^10.1.4
 
 dev_dependencies:
   flutter_test:
