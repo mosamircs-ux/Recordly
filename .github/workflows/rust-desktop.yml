@@ -1,0 +1,36 @@
+name: Rust desktop
+on:
+  push:
+    branches: [rewrite/rust-desktop]
+    paths: ["rust-desktop/**", ".github/workflows/rust-desktop.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libgl1-mesa-dev libegl1-mesa-dev libwayland-dev libxkbcommon-dev libgtk-3-dev libdbus-1-dev ffmpeg
+      - run: rustup update stable
+      - run: cargo test --manifest-path rust-desktop/Cargo.toml
+      - run: cargo build --manifest-path rust-desktop/Cargo.toml --release
+      - name: Stage binary and legal notices
+        shell: bash
+        run: |
+          mkdir -p desktop-package
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp rust-desktop/target/release/recordly-rust-desktop.exe desktop-package/BuildFlow-Capture.exe
+          else
+            cp rust-desktop/target/release/recordly-rust-desktop desktop-package/BuildFlow-Capture
+          fi
+          cp LICENSE.md THIRD_PARTY_NOTICES.md TRADEMARKS.md rust-desktop/README.md desktop-package/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BuildFlow-Capture-${{ runner.os }}
+          path: desktop-package/

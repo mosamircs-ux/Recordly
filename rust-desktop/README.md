@@ -1,26 +1,32 @@
-# Recordly Rust Desktop (work in progress)
+# BuildFlow Capture — Rust desktop (experimental)
 
-This branch contains the first **native Rust** implementation, separate from the original Electron source. The current bootstrap includes a native window, clip import, a project/library view and local JSON project save/load.
+A separately branded, AGPLv3-licensed Rust port in the Recordly fork. Original Recordly source remains in this branch for reference, with its license, attributions, and trademarks intact. This is not an official Recordly build.
 
-## Run
+## Requirements
 
-```bash
+Rust stable, FFmpeg, FFprobe, FFplay on PATH. FFmpeg must include H.264/libx264, AAC, the needed capture input, and GIF filters. Alternatively configure RECORDLY_FFMPEG, RECORDLY_FFPROBE and RECORDLY_FFPLAY to their absolute paths.
+
+```sh
 cd rust-desktop
 cargo run
+cargo test
 ```
 
-## Parity checklist
+On Linux install build-essential, pkg-config, graphics/X11/Wayland build dependencies, GTK and FFmpeg.
 
-- [ ] Fullscreen, window and region screen capture with platform permissions
-- [ ] Mic, system audio and webcam capture
-- [ ] Timeline preview and native playback
-- [ ] Automatic zoom suggestions and manual zoom keyframes
-- [ ] Cursor effects, clicks and motion smoothing
-- [ ] Backgrounds, camera overlay, annotations and blur
-- [ ] Trimming, splitting, multi-clip rearrangement and undo/redo
-- [ ] Local caption generation and editing
-- [ ] MP4/GIF rendering and sharing
-- [ ] Recordly file-format compatibility and migration
-- [ ] Automated parity tests across Windows/macOS/Linux
+### Capture
 
-Not yet a functional recording product. Do not distribute this bootstrap as a completed port. The upstream source uses AGPLv3; preserve notices and evaluate third-party codec/licensing requirements for redistribution.
+- Windows: source `desktop`, or a window name with `title=...`; select capture resolution and optional DirectShow audio device name (list with `ffmpeg -list_devices true -f dshow -i dummy`).
+- Linux: X11 only; source `:0.0+0,0` (adjust to your display and region), optional PulseAudio source (`default` or a source listed with `pactl list short sources`).
+- macOS: grant Screen Recording and Microphone permission in System Settings. List AVFoundation devices with `ffmpeg -f avfoundation -list_devices true -i ""`. Enter the screen index, optional audio index. Capture dimensions are selected by AVFoundation.
+- Start recording explicitly; use the countdown and click Stop and save. Inspect the adjacent .capture.log if capture fails. Select a new destination; existing recordings are not overwritten.
+
+### Editing
+
+Import clips and arrange them on the timeline. Select one to trim/split, change speed/volume, or set a static zoom and focus. Preview the source segment externally with FFplay (not the fully composed timeline). Change output size, background color/padding, FPS and quality. Export MP4 or looping GIF. FFmpeg is an external runtime dependency; the app does not claim to include it.
+
+### Parity status
+
+- Implemented: explicit screen capture backend for X11, DirectShow/GDI and AVFoundation (platform tests still required); optional audio; countdown and stop; video import; local project serialization; trim/split/remove/reorder, undo/redo; static zoom, solid background and padding; speed and volume; MP4/GIF export.
+- Outstanding: Windows/macOS actual-device capture QA, Wayland portal capture, pause/resume, automatic zoom and keyframes, cursor telemetry/effects, webcam overlays, composited preview, blur/text/sticker annotations, speech-model captions, timeline audio tracks, share service, i18n/preferences/shortcuts, original .recordly file compatibility. Projects use the distinct .buildflow format to prevent overwriting or misinterpreting upstream .recordly files.
+- CI packages unsigned executables, not signed installers. GitHub builds and OS capture require verification. Redistribution must preserve repository license and notices; third-party FFmpeg binaries are not bundled.
