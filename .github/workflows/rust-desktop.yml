@@ -30,6 +30,39 @@ jobs:
             cp rust-desktop/target/release/recordly-rust-desktop desktop-package/BuildFlow-Capture
           fi
           cp LICENSE.md THIRD_PARTY_NOTICES.md TRADEMARKS.md rust-desktop/README.md desktop-package/
+      - name: Build Windows installer (unsigned)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $compiler rust-desktop/packaging/windows.iss
+          exit $LASTEXITCODE
+      - name: Build Linux DEB (unsigned)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p deb-root/DEBIAN deb-root/usr/bin deb-root/usr/share/doc/buildflow-capture
+          cp desktop-package/BuildFlow-Capture deb-root/usr/bin/buildflow-capture
+          cp desktop-package/*.md deb-root/usr/share/doc/buildflow-capture/
+          printf 'Package: buildflow-capture\nVersion: 0.2.0\nArchitecture: %s\nMaintainer: BuildFlow Capture contributors\nDepends: ffmpeg, libgl1, libx11-6, libxkbcommon0\nDescription: Native Rust screen recorder and editor\n' "$(dpkg --print-architecture)" > deb-root/DEBIAN/control
+          dpkg-deb --build --root-owner-group deb-root desktop-package/BuildFlow-Capture.deb
+      - name: Build macOS disk image (unsigned)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p "dmg-root/BuildFlow Capture.app/Contents/MacOS" "dmg-root/BuildFlow Capture.app/Contents/Resources"
+          cp desktop-package/BuildFlow-Capture "dmg-root/BuildFlow Capture.app/Contents/MacOS/"
+          cp rust-desktop/packaging/macos-Info.plist "dmg-root/BuildFlow Capture.app/Contents/Info.plist"
+          cp desktop-package/*.md "dmg-root/BuildFlow Capture.app/Contents/Resources/"
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "BuildFlow Capture" -srcfolder dmg-root -ov -format UDZO desktop-package/BuildFlow-Capture.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: BuildFlow-Capture-${{ runner.os }}

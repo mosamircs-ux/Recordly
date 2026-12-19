@@ -4,7 +4,7 @@ A separately branded, AGPLv3-licensed Rust port in the Recordly fork. Original R
 
 ## Requirements
 
-Rust stable, FFmpeg, FFprobe, FFplay on PATH. FFmpeg must include H.264/libx264, AAC, the needed capture input, and GIF filters. Alternatively configure RECORDLY_FFMPEG, RECORDLY_FFPROBE and RECORDLY_FFPLAY to their absolute paths.
+Rust stable, FFmpeg, FFprobe, FFplay on PATH. FFmpeg must include H.264/libx264, AAC, the needed capture input, and GIF filters. Install FFmpeg separately on Windows/macOS before running the built application; Finder launches search Homebrew's standard install paths automatically. Alternatively configure RECORDLY_FFMPEG, RECORDLY_FFPROBE and RECORDLY_FFPLAY to their absolute paths.
 
 ```sh
 cd rust-desktop
@@ -29,4 +29,4 @@ Import clips and arrange them on the timeline. Select one to trim/split, change 
 
 - Implemented: explicit screen capture backend for X11, DirectShow/GDI and AVFoundation (platform tests still required); optional audio; countdown and stop; video import; local project serialization; trim/split/remove/reorder, undo/redo; static zoom, solid background and padding; speed and volume; MP4/GIF export.
 - Outstanding: Windows/macOS actual-device capture QA, Wayland portal capture, pause/resume, automatic zoom and keyframes, cursor telemetry/effects, webcam overlays, composited preview, blur/text/sticker annotations, speech-model captions, timeline audio tracks, share service, i18n/preferences/shortcuts, original .recordly file compatibility. Projects use the distinct .buildflow format to prevent overwriting or misinterpreting upstream .recordly files.
-- CI packages unsigned executables, not signed installers. GitHub builds and OS capture require verification. Redistribution must preserve repository license and notices; third-party FFmpeg binaries are not bundled.
+- CI packages unsigned executables and attempts unsigned Windows Setup, Linux DEB and macOS DMG; the binary remains available even if packaging fails. Neither signing nor notarization is configured. GitHub builds and OS capture require verification. Redistribution must preserve repository license and notices; third-party FFmpeg binaries are not bundled.

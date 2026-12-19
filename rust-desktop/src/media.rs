@@ -9,7 +9,14 @@ use std::{
 
 fn binary(name: &str) -> String {
     let key = format!("RECORDLY_{}", name.to_uppercase());
-    std::env::var(key).unwrap_or_else(|_| name.to_string())
+    if let Ok(path) = std::env::var(key) { return path; }
+    if cfg!(target_os = "macos") {
+        for directory in ["/opt/homebrew/bin", "/usr/local/bin"] {
+            let path = Path::new(directory).join(name);
+            if path.is_file() { return path.to_string_lossy().into_owned(); }
+        }
+    }
+    name.to_string()
 }
 
 fn run(program: &str, args: &[String]) -> Result<(), String> {
@@ -159,9 +166,9 @@ impl Drop for Recording {
 }
 
 pub fn preview(clip: &Clip) -> Result<(), String> {
-    if !clip.path.is_file() { return Err("Media missing".into()); }
+    let path = clip.path.canonicalize().map_err(|e| format!("Media missing: {e}"))?;
     Command::new(binary("ffplay")).args(["-autoexit", "-ss", &clip.start.to_string(),
-        "-t", &(clip.end - clip.start).to_string()]).arg(&clip.path)
+        "-t", &(clip.end - clip.start).to_string()]).arg(&path)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .spawn().map_err(|e| format!("ffplay unavailable: {e}"))?;
     Ok(())
@@ -184,10 +191,11 @@ pub fn export(project: Project, output: PathBuf, gif: bool) -> Result<(), String
     let mut manifest = String::new();
     for (i, clip) in project.clips.iter().enumerate() {
         let segment = directory.path().join(format!("segment-{i}.mp4"));
-        let audio = has_audio(&clip.path)?;
+        let source = clip.path.canonicalize().map_err(|e| format!("Cannot access media: {e}"))?;
+        let audio = has_audio(&source)?;
         let mut args = vec!["-hide_banner".into(), "-loglevel".into(), "error".into(),
             "-n".into(), "-ss".into(), clip.start.to_string(), "-i".into(),
-            clip.path.to_string_lossy().into_owned()];
+            source.to_string_lossy().into_owned()];
         if !audio { args.extend(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"].map(String::from)); }
         args.extend(["-map", "0:v:0", "-map", if audio {"0:a:0"} else {"1:a:0"}, "-t"].map(String::from));
         args.push(clip.output_duration().to_string());
