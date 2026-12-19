@@ -19,6 +19,13 @@ class Clip {
   Clip trim(int start, int end) => Clip(path: path, name: name,
     durationMs: durationMs, startMs: start, endMs: end);
 
+  List<Clip> split(int position) {
+    if (position <= startMs || position >= endMs) {
+      throw ArgumentError('Split must be within the trim range');
+    }
+    return [trim(startMs, position), trim(position, endMs)];
+  }
+
   Map<String, dynamic> toJson() => {
     'path': path, 'name': name, 'durationMs': durationMs,
     'startMs': startMs, 'endMs': endMs,
@@ -34,6 +41,7 @@ class Clip {
 class ProjectStore {
   final Directory directory;
   ProjectStore(this.directory);
+  Future<void> _pendingSave = Future.value();
   File get file => File('${directory.path}/mobile-project.json');
   Future<List<Clip>> load() async {
     if (!await file.exists()) return [];
@@ -43,11 +51,15 @@ class ProjectStore {
       Clip.fromJson(Map<String, dynamic>.from(item as Map))).toList();
   }
 
-  Future<void> save(List<Clip> clips) async {
-    await directory.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode({'version': 1,
-      'clips': clips.map((clip) => clip.toJson()).toList()}), flush: true);
-    await tmp.rename(file.path);
+  Future<void> save(List<Clip> clips) {
+    final encoded = jsonEncode({'version': 1,
+      'clips': clips.map((clip) => clip.toJson()).toList()});
+    _pendingSave = _pendingSave.catchError((Object _) {}).then((_) async {
+      await directory.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(encoded, flush: true);
+      await tmp.rename(file.path);
+    });
+    return _pendingSave;
   }
 }

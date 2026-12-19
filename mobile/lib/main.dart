@@ -44,6 +44,34 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   bool polling = false;
   bool loadingClip = false;
   int selectionToken = 0;
+  final undoHistory = <List<Clip>>[];
+  final redoHistory = <List<Clip>>[];
+  List<Clip>? beforeTrim;
+
+  void checkpoint([List<Clip>? previous]) {
+    undoHistory.add(previous ?? List<Clip>.of(clips));
+    if (undoHistory.length > 50) undoHistory.removeAt(0);
+    redoHistory.clear();
+  }
+
+  Future<void> undo() => history(undoHistory, redoHistory);
+  Future<void> redo() => history(redoHistory, undoHistory);
+  Future<void> history(List<List<Clip>> from, List<List<Clip>> to) =>
+      perform(() async {
+        if (from.isEmpty) return;
+        to.add(List<Clip>.of(clips));
+        final snapshot = from.removeLast();
+        ++selectionToken;
+        final old = player;
+        setState(() {
+          clips..clear()..addAll(snapshot);
+          player = null;
+          selected = -1;
+        });
+        await old?.dispose();
+        await store!.save(clips);
+        if (clips.isNotEmpty) await select(0);
+      });
   @override
   void initState() {
     super.initState();
@@ -111,6 +139,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     finally { await probe.dispose(); }
     if (!mounted) return;
     final clip = Clip(path: saved, name: name, durationMs: duration);
+    checkpoint();
     setState(() => clips.add(clip));
     await store!.save(clips);
     await select(clips.length - 1);
@@ -143,13 +172,13 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     }
   }
   Future<void> perform(Future<void> Function() action) async {
-    if (busy || store == null) return;
+    if (busy || loadingClip || store == null) return;
     setState(() => busy = true);
     try { await action(); }
     catch (e) { message(e.toString()); }
     finally { if (mounted) setState(() => busy = false); }
   }
-  Future<void> import() => perform(() async {
+  Future<void> importClips() => perform(() async {
     final result = await FilePicker.platform.pickFiles(type: FileType.video, allowMultiple: true);
     if (result == null) return;
     for (final f in result.files) { if (f.path != null) await add(f.path!, f.name); }
@@ -176,12 +205,35 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
   });
   String time(int ms) => Duration(milliseconds: ms).toString().split('.').first;
   Future<void> remove() => perform(() async {
+    checkpoint();
     ++selectionToken;
     final old = player;
     setState(() { clips.removeAt(selected); selected = -1; player = null; });
     await old?.dispose();
     await store!.save(clips);
     if (clips.isNotEmpty) await select(0);
+  });
+  Future<void> split() => perform(() async {
+    final pos = player?.value.position.inMilliseconds ?? 0;
+    final index = selected;
+    final pieces = clips[index].split(pos);
+    checkpoint();
+    setState(() => clips.replaceRange(index, index + 1, pieces));
+    await store!.save(clips);
+    await select(index + 1);
+  });
+
+  Future<void> move(int delta) => perform(() async {
+    final index = selected;
+    final next = index + delta;
+    if (next < 0 || next >= clips.length) return;
+    checkpoint();
+    setState(() {
+      final clip = clips.removeAt(index);
+      clips.insert(next, clip);
+      selected = next;
+    });
+    await store!.save(clips);
   });
   @override
   void dispose() {
@@ -198,7 +250,11 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
     final pending = captureState == 'starting' || captureState == 'stopping';
     return Scaffold(
       appBar: AppBar(title: const Text('BuildFlow Capture'), actions: [
-        IconButton(tooltip: 'Import video', onPressed: busy ? null : import,
+        IconButton(tooltip: 'Undo edit', icon: const Icon(Icons.undo),
+          onPressed: busy || loadingClip || undoHistory.isEmpty ? null : undo),
+        IconButton(tooltip: 'Redo edit', icon: const Icon(Icons.redo),
+          onPressed: busy || loadingClip || redoHistory.isEmpty ? null : redo),
+        IconButton(tooltip: 'Import video', onPressed: busy ? null : importClips,
           icon: const Icon(Icons.add_to_photos_outlined)),
       ]),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -234,6 +290,10 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
             IconButton(tooltip: 'Remove from project', onPressed: busy || loadingClip ? null : remove,
               icon: const Icon(Icons.delete_outline)),
           ]),
+          if (player != null) Slider(
+            min: 0, max: clip.durationMs.toDouble(),
+            value: player!.value.position.inMilliseconds.toDouble().clamp(0, clip.durationMs.toDouble()).toDouble(),
+            onChanged: (v) => player!.seekTo(Duration(milliseconds: v.round()))),
           Text('Trim: ${time(clip.startMs)} – ${time(clip.endMs)}'),
           RangeSlider(min: 0, max: clip.durationMs.toDouble(),
             values: RangeValues(clip.startMs.toDouble(), clip.endMs.toDouble()),
@@ -241,10 +301,24 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
               final start = v.start.round(), end = v.end.round();
               if (start >= end) return;
               setState(() => clips[selected] = clip.trim(start, end));
-            }, onChangeEnd: (_) async {
+            }, onChangeStart: (_) => beforeTrim = List<Clip>.of(clips),
+            onChangeEnd: (_) async {
+              final previous = beforeTrim;
+              beforeTrim = null;
+              if (previous != null) setState(() => checkpoint(previous));
               try { await store!.save(clips); }
               catch (e) { message('Save failed: $e'); }
             }),
+          Wrap(spacing: 8, children: [
+            OutlinedButton.icon(onPressed: busy || loadingClip || player == null ||
+              player!.value.position.inMilliseconds <= clip.startMs ||
+              player!.value.position.inMilliseconds >= clip.endMs ? null : split,
+              icon: const Icon(Icons.content_cut), label: const Text('Split at playhead')),
+            IconButton(tooltip: 'Move clip earlier', icon: const Icon(Icons.arrow_upward),
+              onPressed: selected == 0 || busy || loadingClip ? null : () => move(-1)),
+            IconButton(tooltip: 'Move clip later', icon: const Icon(Icons.arrow_downward),
+              onPressed: selected == clips.length - 1 || busy || loadingClip ? null : () => move(1)),
+          ]),
           FilledButton.tonalIcon(onPressed: busy || loadingClip ? null : export,
             icon: const Icon(Icons.ios_share), label: const Text('Export & share MP4')),
         ],
@@ -255,7 +329,7 @@ class _EditorState extends State<Editor> with WidgetsBindingObserver {
           contentPadding: EdgeInsets.zero, selected: i == selected,
           leading: const Icon(Icons.movie_outlined), title: Text(clips[i].name),
           subtitle: Text(time(clips[i].durationMs)), onTap: busy || loadingClip ? null : () => select(i)),
-        OutlinedButton.icon(onPressed: busy ? null : import, icon: const Icon(Icons.add),
+        OutlinedButton.icon(onPressed: busy ? null : importClips, icon: const Icon(Icons.add),
           label: const Text('Import video')),
         if (busy) const LinearProgressIndicator(),
         Padding(padding: const EdgeInsets.all(12), child: Text(status)),

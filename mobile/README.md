@@ -35,7 +35,7 @@ installable directly on an iPhone.
   separate Broadcast Upload Extension.
 - File-picker video import copied into app-owned storage.
 - Local project library saved as versioned JSON and restored after restart.
-- Video preview/playback with trim range; single-clip MP4 export using Android
+- Video preview/playback with seek/trim, split at playhead, clip ordering and in-session undo/redo; single-clip MP4 export using Android
   MediaExtractor/MediaMuxer or iOS AVAssetExportSession, and native share sheet.
 - Android stream copy aligns start to a preceding keyframe; exact trim, unusual
   codecs, portrait/landscape rotation during capture and A/V synchronization
@@ -50,7 +50,7 @@ installable directly on an iPhone.
 | Mic capture | API implementation; device testing pending |
 | System audio, separate audio tracks, webcam overlay | Not implemented |
 | Pause/countdown, external app iOS broadcast | Not implemented |
-| Multi-clip timeline, split, ordering, undo/redo | Not implemented (library and selected trim only) |
+| Multi-clip timeline, split, ordering, undo/redo | Editing list supports ordering/split/history; merged timeline playback/export not implemented |
 | Automatic zoom, touch/cursor highlights, easing | Not implemented |
 | Background/compositor, annotation, blur, crop/aspect settings | Not implemented |
 | On-device captions/audio editing | Not implemented |
